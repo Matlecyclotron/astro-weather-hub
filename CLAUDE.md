@@ -1,0 +1,79 @@
+# CLAUDE.md — Écran astro / météo de l'espace
+
+Le propriétaire du projet (Mathieu) écrit en français : réponds en français.
+
+## Objectif
+
+Un cadre e-ink posé chez soi, alimenté sur secteur, qui affiche :
+- **à gauche, en couleur :** les 8 planètes du système solaire en vue 3D simulée, à leurs positions réelles du jour ;
+- **à droite, en monochrome :** la météo de l'espace des 7 derniers jours (NASA DONKI), puis un panneau **fictif** des prochaines navettes Toulouse → Lune.
+
+## Matériel
+
+- Pimoroni **Inky Frame 7.3"** : Raspberry Pi Pico W, écran 800×480, 7 couleurs (noir, blanc, vert, bleu, rouge, jaune, orange). Un rafraîchissement prend environ 30 à 40 s.
+- Firmware **MicroPython Pimoroni pour Inky Frame**, qui fournit `picographics` et `inky_frame`.
+- Police `bitmap8` sans accents : **tous les textes affichés sont écrits sans accents**.
+
+## Architecture
+
+Tout le code du Pico est dans `pico/`. La maquette PC réutilise ces mêmes modules sans les modifier.
+
+| Module | Rôle |
+|---|---|
+| `config.py` | Wi-Fi, fuseau (`UTC_OFFSET`, `EU_DST`, France par défaut), `NASA_API_KEY`, `DONKI_BASE`, `DONKI_DAYS`, `REFRESH_MINUTES` |
+| `net.py` | Wi-Fi, NTP (`sync_time`, `utc_now`), `open_url()` : GET HTTPS en **HTTP/1.0** lu en flux |
+| `spaceweather.py` | Dates sans `datetime` (`days_from_civil`, heure d'été UE), URLs DONKI, `scan()` = lecteur JSON en flux, analyse FLR / GST / CME, `assemble()` → dictionnaire `sw` |
+| `shuttles.py` | Horaires fictifs déterministes des navettes (LCG maison, une graine par jour) |
+| `astro.py` | Positions du Soleil, de la Lune et des 8 planètes (éléments de Standish J2000 + équation du centre) |
+| `layout.py` | Tout le dessin 800×480. N'utilise que l'API PicoGraphics : `set_pen`, `clear`, `rectangle`, `circle`, `line`, `pixel`, `triangle`, `text`, `measure_text` |
+| `main.py` | Boucle : Wi-Fi → NTP → DONKI → `layout.draw_screen(display, sw)` → `display.update()` → Wi-Fi coupé → attente |
+
+`pc/simulateur.py` (serveur, bibliothèque standard) et `pc/simulateur.html` forment un simulateur web local qui importe `render_mockup` et les modules du Pico.
+
+Le fichier `pc/render_mockup.py` fournit `FakePicoGraphics`, une imitation de PicoGraphics basée sur Pillow. Il génère aussi de fausses réponses DONKI au format réel, qui passent par le même `scan()`.
+
+**Règle :** `layout.py`, `astro.py`, `spaceweather.py` et `shuttles.py` doivent rester compatibles MicroPython. Pas de `datetime`, pas de f-strings complexes, pas de `random` (son comportement diffère entre CPython et MicroPython), pas de bibliothèque externe. Si tu utilises une nouvelle primitive de dessin, ajoute-la aussi à `FakePicoGraphics`.
+
+## Commandes
+
+```bash
+pip install pillow
+python pc/render_mockup.py                         # maquette, données DONKI fictives (2026-12-02 18:00 UTC)
+python pc/render_mockup.py --heure 22:30           # autre heure UTC (fait changer les navettes)
+python pc/render_mockup.py --date 2027-06-10 --vive -o pc/maquette_juin_2027.png
+python pc/render_mockup.py --live                  # vraies données NASA DONKI
+python pc/simulateur.py                            # simulateur web local, http://127.0.0.1:8000
+mpremote cp pico/*.py :                            # copie sur le Pico
+```
+
+`--vive` utilise des couleurs saturées pour l'écran du PC. Sans cette option, la palette imite les encres réelles, plus ternes. Après chaque changement de mise en page, régénère `pc/maquette.png`, `pc/maquette_couleurs_vives.png` et `pc/maquette_juin_2027.png`, puis regarde le résultat.
+
+## Décisions de design (validées par Mathieu, ne pas revenir dessus sans lui demander)
+
+- **Pas d'horloge** : l'écran se rafraîchit trop lentement. Seule la date est affichée.
+- **Thème sombre partout** (fond noir).
+- **La couleur est réservée au système solaire.** Le panneau droit est **monochrome** : du blanc, et un gris clair obtenu en éteignant 1 pixel sur 4 (`_text_grey`, `_grey_rect`).
+- **Soleil** : un simple disque jaune, sans rayons ni contour.
+- **Vue 3D simulée** : plan de l'écliptique incliné (`ELEV = 50°`), légère perspective (`DCAM`), planètes du fond plus petites, tri par profondeur, face nuit tramée, anneau de Saturne.
+- **Les 8 planètes**, avec des distances en **échelle logarithmique** (`orbit_px`, `R_MIN` / `R_MAX`). La mention « échelle log » figure à l'écran. La Lune n'est qu'un point près de la Terre. Pas de couronne des mois.
+- **La saison** (hémisphère nord) s'affiche sous le titre « Systeme solaire ».
+- **Météo spatiale** sur 7 jours glissants : Kp max et niveau NOAA G1–G5 avec jauge (GST), éruptions C/M/X avec graphique log par jour et la plus forte (FLR), CME avec leur nombre, leur vitesse max et l'impact Terre prévu. Sans tempête (DONKI ne recense qu'à partir de Kp 5), l'écran affiche « Calme ».
+- **L'encadré Lune et la météo terrestre (Open-Meteo) ont été supprimés** à la demande de Mathieu.
+- **Navettes Toulouse → Lune FICTIVES** : les compagnies sont inventées (Selene Express, Capitole Cosmos, Garonne Orbital, Violette Spatiale, Occitanie Lunaire). Ne jamais utiliser de vraies marques. Chaque jour compte 9 départs entre 6h et 23h30, espacés d'au moins 30 min. Le programme est déterministe par jour et calé sur l'heure locale réelle. Le panneau affiche les 3 prochains départs, avec « dem. » pour ceux du lendemain.
+
+## Contraintes
+
+- **RAM du Pico W** (environ 200 ko libres) : ne jamais faire `json.load` sur une réponse DONKI, car les réponses CME peuvent peser des dizaines de ko. Utiliser `spaceweather.scan()`, qui lit par morceaux de 512 octets et ne garde que les clés listées dans `KEYS`.
+- **HTTP/1.0 obligatoire** dans `net.open_url()` : le module `requests` de MicroPython ne gère pas le « chunked ».
+- **Quota NASA** : `DEMO_KEY` est limitée à 30 requêtes par heure et 50 par jour. Une mise à jour fait 3 requêtes, d'où un rafraîchissement toutes les 120 min avec `DEMO_KEY` et toutes les 60 min avec une clé personnelle. Il existe aussi une alternative sans clé, le serveur du CCMC (`kauai.ccmc.gsfc.nasa.gov`), dans `config.py`.
+- L'heure vient de NTP (UTC). L'heure locale est calculée avec `UTC_OFFSET` et la règle d'heure d'été européenne.
+- Sur fond noir, le bleu réel de l'encre est sombre : la Terre et Neptune ressortent peu.
+
+## Non testé / à vérifier sur le matériel
+
+- Rien n'a encore tourné sur un vrai Inky Frame.
+- Les appels réels à DONKI n'ont jamais été faits : les maquettes utilisent des données fictives. L'ordre et le nom des champs (`peakTime`, `classType`, `kpIndex`, `speed`, `isEarthGB`, `estimatedShockArrivalTime`) sont à confirmer avec `--live`.
+- `ssl.SSLContext` ou `ssl.wrap_socket` selon la version du firmware. Le certificat TLS n'est pas vérifié.
+- Mémoire réelle pendant `scan()` et le dessin, à mesurer avec `gc.mem_free()`.
+- Rendu réel de la police `bitmap8` (la maquette l'imite avec DejaVu Sans Bold) et lisibilité du gris tramé.
+- Durée de `display.update()` et comportement de `time.sleep` long sur secteur.

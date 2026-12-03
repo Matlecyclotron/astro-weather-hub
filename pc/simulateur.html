@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulateur – écran astro / météo de l'espace</title>
+<style>
+  :root {
+    --bg: #15171a; --panel: #1f2226; --line: #33373d; --text: #e6e6e6;
+    --muted: #9aa0a6; --accent: #e0b84a; --err: #e06464;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  header { padding: 14px 22px; border-bottom: 1px solid var(--line); display: flex; align-items: baseline; gap: 14px; }
+  header h1 { font-size: 17px; margin: 0; font-weight: 600; }
+  header span { color: var(--muted); font-size: 13px; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 22px; padding: 22px; }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } }
+
+  /* --- le cadre Inky Frame --- */
+  .stage { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .frame {
+    background: linear-gradient(145deg, #f3f1ec, #d9d6cf); padding: 34px 34px 44px;
+    border-radius: 6px; box-shadow: 0 18px 40px rgba(0,0,0,.55), inset 0 0 0 1px #fff8;
+    width: 100%; max-width: 900px; position: relative;
+  }
+  .frame.real { max-width: 868px; }
+  .bezel { background: #000; padding: 0; line-height: 0; position: relative; overflow: hidden;
+           box-shadow: inset 0 0 0 2px #0006; }
+  .bezel img { width: 100%; height: auto; image-rendering: pixelated; display: block; }
+  .frame.real .bezel img { width: 800px; }
+  .overlay { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
+  .led { position: absolute; bottom: 16px; right: 40px; width: 8px; height: 8px; border-radius: 50%;
+         background: #7a7a7a; box-shadow: inset 0 0 2px #0008; }
+  .led.on { background: #ffd23a; box-shadow: 0 0 8px #ffd23a; }
+  .brand { position: absolute; bottom: 13px; left: 40px; font-size: 11px; color: #9b978e; letter-spacing: .08em; }
+  .status { color: var(--muted); font-size: 13px; min-height: 20px; text-align: center; }
+  .status.err { color: var(--err); }
+  .clock { font-variant-numeric: tabular-nums; }
+
+  /* --- panneau de controle --- */
+  aside { display: flex; flex-direction: column; gap: 16px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
+  section h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+  label { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 7px 0; }
+  select, input { background: #2a2e33; color: var(--text); border: 1px solid var(--line);
+                  border-radius: 5px; padding: 5px 7px; font: inherit; }
+  input[type=checkbox] { width: 16px; height: 16px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  button { background: #2f343a; color: var(--text); border: 1px solid var(--line); border-radius: 5px;
+           padding: 6px 12px; font: inherit; cursor: pointer; }
+  button:hover { border-color: #555b63; }
+  button.primary { background: var(--accent); color: #111; border-color: var(--accent); font-weight: 600; }
+  button:disabled { opacity: .45; cursor: default; }
+  .hint { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+  pre.log { margin: 0; font: 12px/1.5 ui-monospace, "DejaVu Sans Mono", monospace; white-space: pre-wrap;
+            color: #b9c3b0; max-height: 260px; overflow: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  td { padding: 3px 0; border-bottom: 1px solid #2a2d31; }
+  td.t { font-variant-numeric: tabular-nums; width: 64px; }
+  tr.past td { color: #6a6f75; }
+  tr.next td { color: var(--accent); }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0; font-size: 13px; }
+  dt { color: var(--muted); }
+  dd { margin: 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Simulateur de l'écran astro / météo de l'espace</h1>
+  <span>Inky Frame 7.3" · 800×480 · rendu par les modules <code>pico/</code></span>
+</header>
+
+<main>
+  <div class="stage">
+    <div class="frame" id="frame">
+      <div class="bezel">
+        <img id="screen" alt="Écran simulé" width="800" height="480">
+        <div class="overlay" id="overlay"></div>
+      </div>
+      <div class="brand">INKY FRAME 7.3</div>
+      <div class="led" id="led" title="LED « busy »"></div>
+    </div>
+    <div class="status" id="status">Chargement…</div>
+  </div>
+
+  <aside>
+    <section>
+      <h2>Données et moment</h2>
+      <label>Scénario DONKI
+        <select id="scenario">
+          <option value="exemple">Exemple (Kp 6.7, X1.2)</option>
+          <option value="calme">Calme (aucune tempête)</option>
+          <option value="vide">Semaine vide</option>
+          <option value="tempete">Forte tempête (Kp 9, X9)</option>
+          <option value="live">Vraies données NASA</option>
+        </select>
+      </label>
+      <label>Date (UTC) <input type="date" id="date" value="2026-12-02"></label>
+      <label>Heure (UTC) <input type="time" id="heure" value="18:00"></label>
+      <label>Simuler une panne
+        <select id="erreur">
+          <option value="">Aucune</option>
+          <option value="wifi">Wi-Fi indisponible</option>
+          <option value="donki">Quota DONKI dépassé</option>
+        </select>
+      </label>
+      <div class="row">
+        <button class="primary" id="btnRefresh">Rafraîchir l'écran</button>
+        <button id="btnNow">Maintenant</button>
+      </div>
+      <p class="hint" id="liveHint" hidden>Mode réel : la date et l'heure sont celles du moment.
+        Les réponses NASA sont gardées 30 min en cache pour ménager le quota.</p>
+    </section>
+
+    <section>
+      <h2>Écoulement du temps</h2>
+      <label>Vitesse
+        <select id="speed">
+          <option value="3">1 cycle toutes les 3 s</option>
+          <option value="8" selected>1 cycle toutes les 8 s</option>
+          <option value="20">1 cycle toutes les 20 s</option>
+        </select>
+      </label>
+      <p class="hint">Chaque cycle avance l'heure du temps d'attente du Pico
+        (<span id="waitInfo">120</span> min, 15 min après une erreur).</p>
+      <div class="row"><button id="btnPlay">▶ Lecture</button></div>
+    </section>
+
+    <section>
+      <h2>Affichage</h2>
+      <label>Couleurs saturées (« --vive ») <input type="checkbox" id="vive"></label>
+      <label>Animation e-ink
+        <select id="anim">
+          <option value="rapide" selected>Rapide (3 s)</option>
+          <option value="reelle">Durée réelle (35 s)</option>
+          <option value="aucune">Aucune</option>
+        </select>
+      </label>
+      <label>Taille réelle (1 px = 1 px) <input type="checkbox" id="real"></label>
+      <div class="row"><button id="btnPng">Télécharger le PNG</button></div>
+    </section>
+
+    <section>
+      <h2>Console du Pico</h2>
+      <pre class="log" id="log"></pre>
+    </section>
+
+    <section>
+      <h2>Résumé</h2>
+      <dl id="summary"></dl>
+    </section>
+
+    <section>
+      <h2>Navettes à venir (fictives)</h2>
+      <table id="deps"></table>
+      <p class="hint">En jaune, les 3 départs affichés à l'écran.</p>
+    </section>
+  </aside>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const INK = ["#000", "#fff", "#3a5b46", "#3d3b5e", "#9c484b", "#d0be47", "#b16a49"];
+let busy = false, playing = false, playTimer = null, last = null, lastWait = 120;
+
+function params() {
+  const p = new URLSearchParams({
+    scenario: $("scenario").value, date: $("date").value, heure: $("heure").value,
+    vive: $("vive").checked ? "1" : "0", erreur: $("erreur").value,
+  });
+  return p.toString();
+}
+
+function setStatus(msg, err) {
+  $("status").textContent = msg;
+  $("status").className = "status" + (err ? " err" : "");
+}
+
+// Imitation du rafraichissement d'un e-ink 7 couleurs : flashs pleins,
+// bandes de couleur, image inversee, puis l'image finale.
+function einkTransition(src, ms) {
+  const ov = $("overlay"), img = $("screen");
+  if (ms <= 0 || !img.src) { img.src = src; return Promise.resolve(); }
+  const steps = [
+    { bg: "#000" }, { bg: "#fff" }, { bg: "#000" },
+    { bg: "linear-gradient(90deg," + INK.map((c, i) => `${c} ${i * 100 / 7}%,${c} ${(i + 1) * 100 / 7}%`).join(",") + ")" },
+    { bg: "#fff" }, { invert: true }, { bg: "#000" }, { done: true },
+  ];
+  const dt = ms / steps.length;
+  return new Promise(res => {
+    let i = 0;
+    const tick = () => {
+      const s = steps[i++];
+      if (s.done) {
+        ov.style.opacity = 0; img.style.filter = ""; res(); return;
+      }
+      if (s.invert) {
+        img.src = src; img.style.filter = "invert(1)"; ov.style.opacity = 0;
+      } else {
+        img.style.filter = ""; ov.style.background = s.bg; ov.style.opacity = 1;
+      }
+      setTimeout(tick, dt);
+    };
+    tick();
+  });
+}
+
+async function refresh() {
+  if (busy) return;
+  busy = true;
+  $("btnRefresh").disabled = true;
+  $("led").classList.add("on");
+  setStatus("Cycle en cours : Wi-Fi → NTP → DONKI → dessin…");
+  try {
+    const r = await fetch("/api/render?" + params());
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || r.statusText);
+    last = data;
+    lastWait = data.wait_minutes;
+    const anim = { rapide: 3000, reelle: 35000, aucune: 0 }[$("anim").value];
+    setStatus("display.update() en cours…");
+    $("log").textContent = data.log.join("\n");
+    showSummary(data);
+    showDeps(data);
+    await einkTransition("data:image/png;base64," + data.png, anim);
+    const off = data.local_offset;
+    setStatus(`Affiché pour ${data.utc} UTC (heure locale UTC+${off}). Prochain cycle dans ${data.wait_minutes} min.`,
+              !!$("erreur").value);
+  } catch (e) {
+    setStatus("Erreur du simulateur : " + e.message, true);
+  } finally {
+    busy = false;
+    $("btnRefresh").disabled = false;
+    $("led").classList.remove("on");
+  }
+}
+
+function showSummary(d) {
+  const sw = d.sw, st = sw.storms, fl = sw.flares, cm = sw.cmes;
+  const items = [
+    ["Date locale", sw.date.map(v => String(v).padStart(2, "0")).reverse().join("/")],
+    ["Kp max", st.kp_max ? `${st.kp_max}${st.kp_time ? " (" + st.kp_time + ")" : ""}` : "Calme"],
+    ["Éruptions", `C ${fl.counts[0]} · M ${fl.counts[1]} · X ${fl.counts[2]}` +
+                  (fl.max_class ? ` · max ${fl.max_class}` : "")],
+    ["CME", cm.count ? `${cm.count}, max ${cm.speed_max} km/s` : "aucune"],
+    ["Impact Terre", cm.earth_arrival || (cm.earth_glancing ? "rasant" : "non prévu")],
+    ["Clé NASA", d.api_key + ` · ${d.quota_last_hour} requête(s) réelle(s) cette heure`],
+  ];
+  $("summary").innerHTML = items.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
+}
+
+function showDeps(d) {
+  $("deps").innerHTML = d.departures.map((x, i) =>
+    `<tr class="${i < 3 ? "next" : ""}"><td class="t">${x[0]}</td><td>${x[1]}</td>` +
+    `<td>${x[2]}</td><td>${x[3] ? "dem." : ""}</td></tr>`).join("");
+}
+
+function syncLive() {
+  const live = $("scenario").value === "live";
+  $("date").disabled = $("heure").disabled = $("btnPlay").disabled = live;
+  $("liveHint").hidden = !live;
+  if (live && playing) togglePlay();
+}
+
+function setNow() {
+  const n = new Date();
+  $("date").value = n.toISOString().slice(0, 10);
+  $("heure").value = n.toISOString().slice(11, 16);
+}
+
+function advance(minutes) {
+  const t = new Date($("date").value + "T" + $("heure").value + ":00Z");
+  t.setUTCMinutes(t.getUTCMinutes() + minutes);
+  $("date").value = t.toISOString().slice(0, 10);
+  $("heure").value = t.toISOString().slice(11, 16);
+}
+
+function togglePlay() {
+  playing = !playing;
+  $("btnPlay").textContent = playing ? "⏸ Pause" : "▶ Lecture";
+  clearTimeout(playTimer);
+  if (playing) loop();
+}
+
+async function loop() {
+  if (!playing) return;
+  advance(lastWait);
+  await refresh();
+  if (playing) playTimer = setTimeout(loop, +$("speed").value * 1000);
+}
+
+$("btnRefresh").onclick = refresh;
+$("btnNow").onclick = () => { setNow(); refresh(); };
+$("btnPlay").onclick = togglePlay;
+$("scenario").onchange = () => { syncLive(); refresh(); };
+$("vive").onchange = refresh;
+$("erreur").onchange = refresh;
+$("date").onchange = refresh;
+$("heure").onchange = refresh;
+$("real").onchange = () => $("frame").classList.toggle("real", $("real").checked);
+$("btnPng").onclick = () => {
+  if (!last) return;
+  const a = document.createElement("a");
+  a.href = "data:image/png;base64," + last.png;
+  a.download = `ecran_${last.utc.replace(/[ :]/g, "-")}.png`;
+  a.click();
+};
+
+syncLive();
+refresh().then(() => { $("waitInfo").textContent = lastWait; });
+</script>
+</body>
+</html>
