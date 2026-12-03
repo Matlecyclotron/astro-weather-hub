@@ -50,16 +50,46 @@ DONKI ne recense que les tempêtes à partir de Kp 5 : sans tempête, l'écran a
 
 ## Installation sur l'Inky Frame
 
-1. Flasher le firmware MicroPython **Pimoroni pour Inky Frame**.
-2. Renseigner `NASA_API_KEY` dans `config.py` si tu en as une.
-3. Copier les 8 fichiers de `pico/` à la racine du Pico (Thonny ou `mpremote cp pico/*.py :`).
-4. Redémarrer.
-5. Au premier démarrage, le cadre ne connaît pas ta box : il crée le réseau Wi-Fi
-   **AstroHub-Setup** (mot de passe `etoiles1`, affiché à l'écran). Connecte-toi
-   avec un téléphone : la page de configuration s'ouvre (sinon http://192.168.4.1).
-   Choisis ta box, tape son mot de passe, valide ; le cadre redémarre et se connecte.
-   Pour changer de box plus tard : maintenir le bouton E au démarrage. On peut aussi
-   renseigner `WIFI_SSID` et `WIFI_PASSWORD` dans `config.py`.
+Non encore testée sur le matériel : les points à vérifier sont listés dans `CLAUDE.md`.
+
+### 1. Flasher le firmware Pimoroni
+
+Il faut le firmware MicroPython **de Pimoroni pour l'Inky Frame** (il contient `picographics` et `inky_frame`), pas le MicroPython standard du Pico W.
+
+1. Télécharger le fichier `.uf2` pour l'Inky Frame sur la page des versions du dépôt GitHub [pimoroni/inky-frame](https://github.com/pimoroni/inky-frame/releases). La variante « with-filesystem », si elle existe, contient en plus des bibliothèques et des exemples.
+2. Débrancher l'USB, maintenir le bouton **BOOTSEL** du Pico W (au dos de l'Inky Frame), rebrancher l'USB sur le PC, relâcher.
+3. Un disque `RPI-RP2` apparaît : y copier le `.uf2`. Le Pico redémarre tout seul.
+4. Vérifier :
+   ```bash
+   pip install mpremote
+   mpremote exec "import picographics, inky_frame; print('ok')"
+   ```
+   Sous Linux, une erreur de droits sur `/dev/ttyACM0` se règle en ajoutant l'utilisateur au groupe `dialout` (`sudo adduser $USER dialout`, puis se reconnecter).
+
+Reflasher une variante « with-filesystem » efface la mémoire du Pico, donc aussi les identifiants Wi-Fi enregistrés par le portail.
+
+### 2. Configurer et copier le code
+
+1. Renseigner `NASA_API_KEY` dans `pico/config.py` si tu en as une (sinon `DEMO_KEY`).
+2. Copier les 8 fichiers :
+   ```bash
+   mpremote cp pico/*.py :     # à la racine du Pico
+   mpremote ls
+   ```
+   Avec Thonny : interpréteur « MicroPython (Raspberry Pi Pico) », puis clic droit sur les fichiers > « Upload to / ».
+
+### 3. Premier démarrage : configuration du Wi-Fi
+
+Au premier démarrage, le cadre ne connaît pas la box : il affiche des instructions et crée le réseau Wi-Fi **AstroHub-Setup** (mot de passe `etoiles1`, affiché à l'écran). Avec un téléphone, se connecter à ce réseau : la page de configuration s'ouvre (sinon http://192.168.4.1). Choisir la box, taper son mot de passe, valider. Le cadre redémarre, se connecte et affiche le système solaire et la météo de l'espace.
+
+- Pour changer de box plus tard : maintenir le bouton **E** au démarrage.
+- Sans réponse en 10 minutes, le cadre réessaie la box (utile après une coupure de courant, quand le cadre redémarre avant la box).
+- On peut aussi renseigner `WIFI_SSID` et `WIFI_PASSWORD` dans `pico/config.py`.
+
+### Suivi et mises à jour
+
+- Cadre branché au PC, `mpremote` affiche les messages du programme ; Ctrl-C l'arrête, `mpremote reset` le relance.
+- Nouveau code : relancer `mpremote cp pico/*.py :` (les identifiants Wi-Fi sont conservés).
 
 ## Maquette sur PC
 
