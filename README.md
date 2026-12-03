@@ -32,6 +32,7 @@ DONKI ne recense que les tempêtes à partir de Kp 5 : sans tempête, l'écran a
 | `pico/shuttles.py` | Horaires fictifs des navettes Toulouse → Lune |
 | `pico/astro.py` | Positions du Soleil, de la Lune et des 8 planètes (vérifiées sur des oppositions réelles, écart < 1°) |
 | `pico/layout.py` | Mise en page 800×480 (API PicoGraphics) |
+| `pico/portail.py` | Portail de configuration du Wi-Fi depuis un téléphone |
 | `pico/main.py` | Boucle : Wi-Fi → NTP → DONKI → dessin → attente |
 | `pc/render_mockup.py` | Maquette PNG sur PC avec le même code |
 | `pc/simulateur.py` + `simulateur.html` | Simulateur web local (même code) |
@@ -50,9 +51,15 @@ DONKI ne recense que les tempêtes à partir de Kp 5 : sans tempête, l'écran a
 ## Installation sur l'Inky Frame
 
 1. Flasher le firmware MicroPython **Pimoroni pour Inky Frame**.
-2. Renseigner `WIFI_SSID`, `WIFI_PASSWORD` (et `NASA_API_KEY` si tu en as une) dans `config.py`.
-3. Copier les 7 fichiers de `pico/` à la racine du Pico (Thonny ou `mpremote cp pico/*.py :`).
+2. Renseigner `NASA_API_KEY` dans `config.py` si tu en as une.
+3. Copier les 8 fichiers de `pico/` à la racine du Pico (Thonny ou `mpremote cp pico/*.py :`).
 4. Redémarrer.
+5. Au premier démarrage, le cadre ne connaît pas ta box : il crée le réseau Wi-Fi
+   **AstroHub-Setup** (mot de passe `etoiles1`, affiché à l'écran). Connecte-toi
+   avec un téléphone : la page de configuration s'ouvre (sinon http://192.168.4.1).
+   Choisis ta box, tape son mot de passe, valide ; le cadre redémarre et se connecte.
+   Pour changer de box plus tard : maintenir le bouton E au démarrage. On peut aussi
+   renseigner `WIFI_SSID` et `WIFI_PASSWORD` dans `config.py`.
 
 ## Maquette sur PC
 

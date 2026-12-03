@@ -20,13 +20,14 @@ Tout le code du Pico est dans `pico/`. La maquette PC réutilise ces mêmes modu
 
 | Module | Rôle |
 |---|---|
-| `config.py` | Wi-Fi, fuseau (`UTC_OFFSET`, `EU_DST`, France par défaut), `NASA_API_KEY`, `DONKI_BASE`, `DONKI_DAYS`, `REFRESH_MINUTES` |
+| `config.py` | Wi-Fi (et portail : `PORTAIL_NOM`, `PORTAIL_MOT_DE_PASSE`, `PORTAIL_DELAI_MIN`), fuseau (`UTC_OFFSET`, `EU_DST`, France par défaut), `NASA_API_KEY`, `DONKI_BASE`, `DONKI_DAYS`, `REFRESH_MINUTES` |
 | `net.py` | Wi-Fi, NTP (`sync_time`, `utc_now`), `open_url()` : GET HTTPS en **HTTP/1.0** lu en flux |
 | `spaceweather.py` | Dates sans `datetime` (`days_from_civil`, heure d'été UE), URLs DONKI, `scan()` = lecteur JSON en flux, analyse FLR / GST / CME, `assemble()` → dictionnaire `sw` |
 | `shuttles.py` | Horaires fictifs déterministes des navettes (LCG maison, une graine par jour) |
 | `astro.py` | Positions du Soleil, de la Lune et des 8 planètes (éléments de Standish J2000 + équation du centre) |
 | `layout.py` | Tout le dessin 800×480. N'utilise que l'API PicoGraphics : `set_pen`, `clear`, `rectangle`, `circle`, `line`, `pixel`, `triangle`, `text`, `measure_text` |
-| `main.py` | Boucle : Wi-Fi → NTP → DONKI → `layout.draw_screen(display, sw)` → `display.update()` → Wi-Fi coupé → attente |
+| `portail.py` | Portail captif de configuration du Wi-Fi, **commun avec taxo-explore** (n'importe rien du projet : garder les deux copies identiques). Point d'accès WPA2, faux DNS, formulaire, identifiants dans `/wifi.txt` sur la flash |
+| `main.py` | Démarrage : portail si aucun identifiant (`/wifi.txt`, sinon `config.py`), si la box refuse, ou si le bouton E est maintenu ; puis `machine.reset()`. Boucle : Wi-Fi → NTP → DONKI → `layout.draw_screen(display, sw)` → `display.update()` → Wi-Fi coupé → attente. Après le démarrage, une box injoignable donne un bandeau d'erreur, pas le portail |
 
 `pc/simulateur.py` (serveur, bibliothèque standard) et `pc/simulateur.html` forment un simulateur web local qui importe `render_mockup` et les modules du Pico.
 
@@ -42,6 +43,8 @@ python pc/render_mockup.py                         # maquette, données DONKI fi
 python pc/render_mockup.py --heure 22:30           # autre heure UTC (fait changer les navettes)
 python pc/render_mockup.py --date 2027-06-10 --vive -o pc/maquette_juin_2027.png
 python pc/render_mockup.py --live                  # vraies données NASA DONKI
+python pc/render_mockup.py --portail --vive       # écran du portail de configuration du Wi-Fi
+python pc/test_portail.py                          # test du portail sous CPython (DNS, redirections, formulaire)
 python pc/simulateur.py                            # simulateur web local, http://127.0.0.1:8000
 mpremote cp pico/*.py :                            # copie sur le Pico
 ```
@@ -77,3 +80,4 @@ mpremote cp pico/*.py :                            # copie sur le Pico
 - Mémoire réelle pendant `scan()` et le dessin, à mesurer avec `gc.mem_free()`.
 - Rendu réel de la police `bitmap8` (la maquette l'imite avec DejaVu Sans Bold) et lisibilité du gris tramé.
 - Durée de `display.update()` et comportement de `time.sleep` long sur secteur.
+- Portail sur le vrai Pico W : paramètres de `WLAN(AP_IF).config` (`ssid`/`key`, repli `essid`/`password`), adresse du point d'accès, ouverture automatique de la page sur Android et iPhone, `select.poll` sur deux sockets, `inky_frame.button_e.read()` au démarrage.

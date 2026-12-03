@@ -2,8 +2,20 @@
 # Copier ce fichier sur le Pico W avec les autres modules.
 
 # --- Wi-Fi -------------------------------------------------------------
+# Le plus simple : laisser ces valeurs et passer par le portail de
+# configuration (le cadre cree le reseau PORTAIL_NOM, voir portail.py) ; les
+# identifiants choisis sont alors enregistres dans /wifi.txt sur le Pico et
+# passent avant ceux-ci.
 WIFI_SSID = "MON_WIFI"
 WIFI_PASSWORD = "MON_MOT_DE_PASSE"
+
+# --- Portail de configuration -------------------------------------------
+# Reseau cree par le cadre quand il ne peut pas se connecter au demarrage (ou
+# si l'on maintient le bouton E au demarrage). Mot de passe : 8 caracteres au
+# moins, affiche a l'ecran.
+PORTAIL_NOM = "AstroHub-Setup"
+PORTAIL_MOT_DE_PASSE = "etoiles1"
+PORTAIL_DELAI_MIN = 10      # sans reponse, on reessaie la box (coupure de courant)
 
 # --- Heure locale ------------------------------------------------------
 # L'heure vient de NTP (UTC). HYPOTHESE : France (UTC+1, heure d'ete UE).

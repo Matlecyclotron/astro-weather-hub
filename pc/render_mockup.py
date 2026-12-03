@@ -22,6 +22,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "pico"))
+sys.modules.setdefault("network", type(sys)("network"))   # portail.py, hors Pico
 
 import astro    # noqa: E402
 import config   # noqa: E402
@@ -162,8 +163,20 @@ def main():
     ap.add_argument("--date", default="2026-12-02", help="AAAA-MM-JJ (donnees d'exemple)")
     ap.add_argument("--heure", default="18:00", help="HH:MM en UTC (donnees d'exemple)")
     ap.add_argument("--vive", action="store_true", help="couleurs saturees")
+    ap.add_argument("--portail", action="store_true",
+                    help="ecran du portail de configuration du Wi-Fi")
+    ap.add_argument("--erreur", help="message d'erreur de l'ecran du portail")
     ap.add_argument("-o", "--out", default=os.path.join(HERE, "maquette.png"))
     args = ap.parse_args()
+
+    if args.portail:
+        import portail
+        disp = FakePicoGraphics(PALETTE_VIVE if args.vive else PALETTE)
+        layout.draw_portail(disp, config.PORTAIL_NOM, config.PORTAIL_MOT_DE_PASSE,
+                            portail.IP, args.erreur, config.PORTAIL_DELAI_MIN)
+        disp.img.save(args.out)
+        print("Maquette du portail ecrite :", args.out)
+        return
 
     if args.live:
         now = time.gmtime()
