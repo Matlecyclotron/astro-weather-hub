@@ -71,12 +71,13 @@ Reflasher une variante « with-filesystem » efface la mémoire du Pico, donc au
 ### 2. Configurer et copier le code
 
 1. Renseigner `NASA_API_KEY` dans `pico/config.py` si tu en as une (sinon `DEMO_KEY`).
-2. Copier les 8 fichiers :
+2. Copier les 9 fichiers et le dossier des polices (accents) :
    ```bash
-   mpremote cp pico/*.py :     # à la racine du Pico
+   mpremote cp pico/*.py :          # à la racine du Pico
+   mpremote cp -r pico/polices :    # dossier /polices
    mpremote ls
    ```
-   Avec Thonny : interpréteur « MicroPython (Raspberry Pi Pico) », puis clic droit sur les fichiers > « Upload to / ».
+   Avec Thonny : interpréteur « MicroPython (Raspberry Pi Pico) », puis clic droit sur les fichiers et le dossier `polices` > « Upload to / ».
 
 ### 3. Premier démarrage : configuration du Wi-Fi
 
@@ -113,7 +114,7 @@ L'inclinaison et la perspective se règlent avec `ELEV` et `DCAM` en tête de `p
 
 ## Limites connues
 
-- Police `bitmap8` sans accents : textes écrits sans.
+- Police bitmap du projet (DejaVu Sans Bold convertie par `pc/polices.py`) : sans le dossier `/polices` sur le Pico, repli sur `bitmap8` sans accents.
 - Gris clair simulé par tramage (1 pixel sur 4 éteint) dans le panneau monochrome.
 - Sur fond noir, le bleu réel de l'encre est sombre : la Terre ressort moins que sur la maquette « vive ».
 - Certificat TLS non vérifié sur le Pico (pas de magasin de certificats).

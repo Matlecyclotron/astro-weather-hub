@@ -12,7 +12,7 @@ Un cadre e-ink posé chez soi, alimenté sur secteur, qui affiche :
 
 - Pimoroni **Inky Frame 7.3"** : Raspberry Pi Pico W, écran 800×480, 7 couleurs (noir, blanc, vert, bleu, rouge, jaune, orange). Un rafraîchissement prend environ 30 à 40 s.
 - Firmware **MicroPython Pimoroni pour Inky Frame**, qui fournit `picographics` et `inky_frame`.
-- Police `bitmap8` sans accents : **tous les textes affichés sont écrits sans accents**.
+- Les polices du firmware (`bitmap8`…) n'ont que l'ASCII : le projet a **sa propre police bitmap avec accents** (voir « Police avec accents »).
 
 ## Architecture
 
@@ -25,7 +25,8 @@ Tout le code du Pico est dans `pico/`. La maquette PC réutilise ces mêmes modu
 | `spaceweather.py` | Dates sans `datetime` (`days_from_civil`, heure d'été UE), URLs DONKI, `scan()` = lecteur JSON en flux, analyse FLR / GST / CME, `assemble()` → dictionnaire `sw` |
 | `shuttles.py` | Horaires fictifs déterministes des navettes (LCG maison, une graine par jour) |
 | `astro.py` | Positions du Soleil, de la Lune et des 8 planètes (éléments de Standish J2000 + équation du centre) |
-| `layout.py` | Tout le dessin 800×480. N'utilise que l'API PicoGraphics : `set_pen`, `clear`, `rectangle`, `circle`, `line`, `pixel`, `triangle`, `text`, `measure_text` |
+| `layout.py` | Tout le dessin 800×480. N'utilise que l'API PicoGraphics : `set_pen`, `clear`, `rectangle`, `circle`, `line`, `pixel`, `triangle`, `text`, `measure_text`. Tout texte passe par `_text` / `_width` (police du projet), jamais `d.text` directement |
+| `police.py` | Police bitmap avec accents, **commune avec taxo-explore** (garder les deux copies identiques, ainsi que `pc/polices.py`). Fichiers `pico/polices/sans-gras-1..5.bin` (un par valeur de `scale`) |
 | `portail.py` | Portail captif de configuration du Wi-Fi, **commun avec taxo-explore** (n'importe rien du projet : garder les deux copies identiques). Point d'accès WPA2, faux DNS, formulaire, identifiants dans `/wifi.txt` sur la flash |
 | `main.py` | Démarrage : portail si aucun identifiant (`/wifi.txt`, sinon `config.py`), si la box refuse, ou si le bouton E est maintenu ; puis `machine.reset()`. Boucle : Wi-Fi → NTP → DONKI → `layout.draw_screen(display, sw)` → `display.update()` → Wi-Fi coupé → attente. Après le démarrage, une box injoignable donne un bandeau d'erreur, pas le portail |
 
@@ -46,10 +47,20 @@ python pc/render_mockup.py --live                  # vraies données NASA DONKI
 python pc/render_mockup.py --portail --vive       # écran du portail de configuration du Wi-Fi
 python pc/test_portail.py                          # test du portail sous CPython (DNS, redirections, formulaire)
 python pc/simulateur.py                            # simulateur web local, http://127.0.0.1:8000
+python pc/polices.py --echelles 1 2 3 4 5          # régénère pico/polices/*.bin (taille 5 : chiffre Kp)
 mpremote cp pico/*.py :                            # copie sur le Pico
+mpremote cp -r pico/polices :                      # et des polices (dossier /polices du Pico)
 ```
 
 `--vive` utilise des couleurs saturées pour l'écran du PC. Sans cette option, la palette imite les encres réelles, plus ternes. Après chaque changement de mise en page, régénère `pc/maquette.png`, `pc/maquette_couleurs_vives.png` et `pc/maquette_juin_2027.png`, puis regarde le résultat.
+
+## Police avec accents (`pico/police.py`, `pc/polices.py`)
+
+Demandée par Mathieu (décembre 2026), d'abord faite dans taxo-explore ; les deux fichiers sont communs aux deux projets.
+- `pc/polices.py` rend sur le PC chaque caractère de **DejaVu Sans Bold** (9 px × `scale`, sans anticrénelage, exactement comme l'ancienne maquette) et l'enregistre en **segments horizontaux** dans `pico/polices/sans-gras-<scale>.bin`. Ici `--echelles 1 2 3 4 5` (le chiffre Kp est en taille 5). Jeu : ASCII, Latin-1, Latin étendu A, ponctuation typographique (337 caractères).
+- `pico/police.py` garde la table en mémoire (6 octets par caractère, dichotomie), lit les dessins dans le fichier à la demande et les met en cache ; chaque segment = un `d.rectangle(x, y, n, 1)`. Caractère absent → « ? ». Sans fichier de police → repli sur `bitmap8`, accents retirés (`police.ascii`).
+- La maquette passe par le même module : **le rendu PC est celui du cadre**.
+- Licence DejaVu (Bitstream Vera + domaine public) dans `pico/polices/LICENCE.txt` ; les fichiers ne portent pas les noms « Bitstream » ni « Vera ».
 
 ## Décisions de design (validées par Mathieu, ne pas revenir dessus sans lui demander)
 
@@ -59,7 +70,7 @@ mpremote cp pico/*.py :                            # copie sur le Pico
 - **Soleil** : un simple disque jaune, sans rayons ni contour.
 - **Vue 3D simulée** : plan de l'écliptique incliné (`ELEV = 50°`), légère perspective (`DCAM`), planètes du fond plus petites, tri par profondeur, face nuit tramée, anneau de Saturne.
 - **Les 8 planètes**, avec des distances en **échelle logarithmique** (`orbit_px`, `R_MIN` / `R_MAX`). La mention « échelle log » figure à l'écran. La Lune n'est qu'un point près de la Terre. Pas de couronne des mois.
-- **La saison** (hémisphère nord) s'affiche sous le titre « Systeme solaire ».
+- **La saison** (hémisphère nord) s'affiche sous le titre « Système solaire ».
 - **Météo spatiale** sur 7 jours glissants : Kp max et niveau NOAA G1–G5 avec jauge (GST), éruptions C/M/X avec graphique log par jour et la plus forte (FLR), CME avec leur nombre, leur vitesse max et l'impact Terre prévu. Sans tempête (DONKI ne recense qu'à partir de Kp 5), l'écran affiche « Calme ».
 - **L'encadré Lune et la météo terrestre (Open-Meteo) ont été supprimés** à la demande de Mathieu.
 - **Navettes Toulouse → Lune FICTIVES** : les compagnies sont inventées (Selene Express, Capitole Cosmos, Garonne Orbital, Violette Spatiale, Occitanie Lunaire). Ne jamais utiliser de vraies marques. Chaque jour compte 9 départs entre 6h et 23h30, espacés d'au moins 30 min. Le programme est déterministe par jour et calé sur l'heure locale réelle. Le panneau affiche les 3 prochains départs, avec « dem. » pour ceux du lendemain.
@@ -78,6 +89,7 @@ mpremote cp pico/*.py :                            # copie sur le Pico
 - Les appels réels à DONKI n'ont jamais été faits : les maquettes utilisent des données fictives. L'ordre et le nom des champs (`peakTime`, `classType`, `kpIndex`, `speed`, `isEarthGB`, `estimatedShockArrivalTime`) sont à confirmer avec `--live`.
 - `ssl.SSLContext` ou `ssl.wrap_socket` selon la version du firmware. Le certificat TLS n'est pas vérifié.
 - Mémoire réelle pendant `scan()` et le dessin, à mesurer avec `gc.mem_free()`.
+- Police du projet sur le Pico : durée du dessin (un `rectangle` par segment de pixels), lecture des fichiers `/polices/*.bin`, `__file__` des modules. Lisibilité du gris tramé et des textes en taille 1.
 - Rendu réel de la police `bitmap8` (la maquette l'imite avec DejaVu Sans Bold) et lisibilité du gris tramé.
 - Durée de `display.update()` et comportement de `time.sleep` long sur secteur.
 - Portail sur le vrai Pico W : paramètres de `WLAN(AP_IF).config` (`ssid`/`key`, repli `essid`/`password`), adresse du point d'accès, ouverture automatique de la page sur Android et iPhone, `select.poll` sur deux sockets, `inky_frame.button_e.read()` au démarrage.

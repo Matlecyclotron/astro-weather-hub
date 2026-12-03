@@ -61,7 +61,7 @@ def verifier_wifi():
     try:
         net.connect(ids[0], ids[1])
     except OSError:
-        configurer("Connexion impossible a %s : verifiez le mot de passe." % ids[0])
+        configurer("Connexion impossible à %s : vérifiez le mot de passe." % ids[0])
     finally:
         net.disconnect()
 

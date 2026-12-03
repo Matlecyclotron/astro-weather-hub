@@ -171,7 +171,7 @@ def parse_flares(pairs, z_first, days, offset_h):
             if best is None or lvl > best[0]:
                 best = (lvl, cls, _short(peak, offset_h))
             if lvl >= 3:                 # classes M et X seulement
-                events.append((peak, "Eruption " + cls))
+                events.append((peak, "Éruption " + cls))
             peak = cls = None
     return {"per_day": per_day, "counts": counts,
             "total": sum(counts.values()),
@@ -197,7 +197,7 @@ def parse_storms(pairs, offset_h):
                 storms[-1][1] = max(storms[-1][1], kp)
             if kp >= kp_max:
                 kp_max, when = kp, t
-    events = [(st, "Tempete Kp %.1f" % kp) for st, kp in storms]
+    events = [(st, "Tempête Kp %.1f" % kp) for st, kp in storms]
     return {"kp_max": kp_max, "kp_time": _short(when, offset_h) if when else None,
             "events": events}
 

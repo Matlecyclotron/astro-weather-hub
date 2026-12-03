@@ -3,9 +3,12 @@
 # N'utilise que l'API PicoGraphics (set_pen, clear, rectangle, circle, line,
 # pixel, triangle, text, measure_text). Sur le Pico c'est le vrai ecran ;
 # sur PC, pc/render_mockup.py fournit une imitation qui produit un PNG.
+# Textes avec accents : police bitmap de police.py (repli sur la police du
+# firmware, sans accents, si les fichiers pico/polices/ manquent).
 
 import math
 import astro
+import police
 
 # Palette Inky Frame 7.3" (index des encres)
 BLACK, WHITE, GREEN, BLUE, RED, YELLOW, ORANGE = 0, 1, 2, 3, 4, 5, 6
@@ -29,7 +32,7 @@ _SE, _CE = math.sin(ELEV * math.pi / 180), math.cos(ELEV * math.pi / 180)
 PLANETS = ("mercure", "venus", "terre", "mars", "jupiter", "saturne", "uranus", "neptune")
 PLANET_STYLE = {  # couleur, rayon (px), libelle
     "mercure": (WHITE, 3, "Mercure"),
-    "venus": (YELLOW, 5, "Venus"),
+    "venus": (YELLOW, 5, "Vénus"),
     "terre": (BLUE, 6, "Terre"),
     "mars": (RED, 4, "Mars"),
     "jupiter": (ORANGE, 11, "Jupiter"),
@@ -41,15 +44,19 @@ SUN_R = 16
 R_MIN, R_MAX = 30, 218        # orbites de Mercure et de Neptune (px)
 
 JOURS = ("Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche")
-MOIS = ("janvier", "fevrier", "mars", "avril", "mai", "juin", "juillet",
-        "aout", "septembre", "octobre", "novembre", "decembre")
+MOIS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet",
+        "août", "septembre", "octobre", "novembre", "décembre")
 
 
 # ---------------------------------------------------------------- outils
 
 def _text(d, s, x, y, scale=1, pen=FG):
     d.set_pen(pen)
-    d.text(s, int(x), int(y), -1, scale)
+    p = police.police(scale)
+    if p:
+        p.dessiner(d, s, int(x), int(y))
+    else:
+        d.text(police.ascii(s), int(x), int(y), -1, scale)
 
 
 def _text_grey(d, s, x, y, scale=2):
@@ -57,13 +64,14 @@ def _text_grey(d, s, x, y, scale=2):
     _text(d, s, x, y, scale, FG)
     w, h = _width(d, s, scale), 9 * scale
     d.set_pen(BG)
-    for yy in range(int(y) - scale, int(y) + h, 2):
+    for yy in range(int(y) - 3 * scale, int(y) + h, 2):     # accents compris
         for xx in range(int(x) + (yy // 2) % 2, int(x) + w, 2):
             d.pixel(xx, yy)
 
 
 def _width(d, s, scale=1):
-    return d.measure_text(s, scale)
+    p = police.police(scale)
+    return p.largeur(s) if p else d.measure_text(police.ascii(s), scale)
 
 
 def _text_center(d, s, cx, y, scale=1, pen=FG):
@@ -216,9 +224,9 @@ def draw_solar_system(d, days, year):
 
     # Titres
     e_lon, _ = astro.earth_heliocentric(days)
-    _text(d, "Systeme solaire", 14, 12, 2, FG)
+    _text(d, "Système solaire", 14, 12, 2, FG)
     _text(d, astro.season(e_lon), 14, 32, 1, ACCENT2)
-    _text(d, "Vue en perspective, distances en echelle log", 14, H - 18, 1, FG)
+    _text(d, "Vue en perspective, distances en échelle log", 14, H - 18, 1, FG)
 
 
 def _draw_earth(d, days, ex, ey, er):
@@ -263,9 +271,9 @@ def _grey_rect(d, x, y, w, h):
 def kp_label(kp):
     """Echelle NOAA des tempetes geomagnetiques (G1 a G5)."""
     if kp < 5:
-        return "", "Pas de tempete"
+        return "", "Pas de tempête"
     g = min(5, int(kp) - 4)
-    return "G%d" % g, ("mineure", "moderee", "forte", "severe", "extreme")[g - 1]
+    return "G%d" % g, ("mineure", "modérée", "forte", "sévère", "extrême")[g - 1]
 
 
 INITIALES = ("L", "M", "M", "J", "V", "S", "D")
@@ -306,7 +314,7 @@ def draw_space_weather(d, sw, x0):
     xr = W - 16
     y, m, dd = sw["date"]
     _text_grey(d, JOURS[weekday(y, m, dd)], x, 12, 2)
-    _text_grey(d, "Meteo spatiale", xr - _width(d, "Meteo spatiale", 2), 12, 2)
+    _text_grey(d, "Météo spatiale", xr - _width(d, "Météo spatiale", 2), 12, 2)
     _text(d, "%d %s %d" % (dd, MOIS[m - 1], y), x, 34, 3, FG)
     d.set_pen(FG)
     d.line(x, 66, xr, 66)
@@ -318,14 +326,14 @@ def draw_space_weather(d, sw, x0):
     if kp >= 5:
         _text(d, "%.0f" % kp if kp == int(kp) else "%.1f" % kp, x, 86, 5, FG)
         g, name = kp_label(kp)
-        _text(d, "Tempete " + g, x + 112, 82, 2, FG)
+        _text(d, "Tempête " + g, x + 112, 82, 2, FG)
         _text_grey(d, name, x + 112, 104, 2)
         if st["kp_time"]:
             _text(d, st["kp_time"], x + 112, 126, 1, FG)
     else:
         _text(d, "< 5", x, 86, 5, FG)
         _text(d, "Calme", x + 112, 82, 2, FG)
-        _text_grey(d, "pas de tempete", x + 112, 104, 2)
+        _text_grey(d, "pas de tempête", x + 112, 104, 2)
     # jauge 0-9
     seg_w = (xr - x - 8 * 3) // 9
     for i in range(9):
@@ -344,7 +352,7 @@ def draw_space_weather(d, sw, x0):
 
     # --- Eruptions solaires
     fl = sw["flares"]
-    _text(d, "Eruptions", x, 168, 2, FG)
+    _text(d, "Éruptions", x, 168, 2, FG)
     c = fl["counts"]
     _text_grey(d, "%d" % fl["total"], x + 118, 168, 2)
     det = "X %d   M %d   C %d" % (c["X"], c["M"], c["C"])
@@ -353,7 +361,7 @@ def draw_space_weather(d, sw, x0):
     if fl["max_class"]:
         _text(d, "Max %s  le %s" % (fl["max_class"], fl["max_time"]), x, 300, 2, FG)
     else:
-        _text(d, "Aucune eruption notable", x, 300, 2, FG)
+        _text(d, "Aucune éruption notable", x, 300, 2, FG)
 
     # --- Ejections de masse coronale
     cm = sw["cmes"]
@@ -367,9 +375,9 @@ def draw_space_weather(d, sw, x0):
     if cm["earth_arrival"]:
         msg = "Impact Terre %s" % cm["earth_arrival"]
     elif cm["earth_glancing"]:
-        msg = "Frole la Terre"
+        msg = "Frôle la Terre"
     else:
-        msg = "Pas d'impact prevu"
+        msg = "Pas d'impact prévu"
     _text(d, msg, x, 354, 2, FG)
 
     draw_shuttles(d, sw, x, xr, 382)
@@ -382,7 +390,7 @@ def draw_shuttles(d, sw, x, xr, y0):
     # bandeau titre en negatif (fond blanc, texte noir), facon aeroport
     d.set_pen(FG)
     d.rectangle(x, y0, xr - x, 16)
-    _text(d, "DEPARTS  TOULOUSE > LUNE", x + 6, y0 + 4, 1, BG)
+    _text(d, "DÉPARTS  TOULOUSE > LUNE", x + 6, y0 + 4, 1, BG)
     _text(d, "HEURE", xr - 6 - _width(d, "HEURE", 1), y0 + 4, 1, BG)
     yy = y0 + 24
     for hhmm, name, num, tomorrow in deps:
@@ -450,10 +458,10 @@ def draw_portail(d, nom, mot_de_passe, ip, erreur=None, delai_min=10):
             y += 22
         y += 12
     else:
-        _text_grey(d, "Le cadre ne connait pas encore votre box.", x, y, 2)
+        _text_grey(d, "Le cadre ne connaît pas encore votre box.", x, y, 2)
         y += 34
     etapes = (
-        ("1.", "Sur votre telephone, connectez-vous au reseau Wi-Fi :"),
+        ("1.", "Sur votre téléphone, connectez-vous au réseau Wi-Fi :"),
         (None, nom),
         (None, "mot de passe : " + mot_de_passe),
         ("2.", "Une page s'ouvre (sinon, allez sur http://%s )." % ip),
@@ -471,10 +479,10 @@ def draw_portail(d, nom, mot_de_passe, ip, erreur=None, delai_min=10):
             y += 34
     y = H - 72
     _pointilles(d, x, y - 12, W - 2 * x)
-    _text_grey(d, "Le cadre redemarre ensuite et affiche le ciel du jour.", x, y, 2)
-    _text_grey(d, "Sans reponse en %d min, il reessaie la box (coupure de courant)."
+    _text_grey(d, "Le cadre redémarre ensuite et affiche le ciel du jour.", x, y, 2)
+    _text_grey(d, "Sans réponse en %d min, il réessaie la box (coupure de courant)."
                % delai_min, x, y + 22, 2)
-    _text_grey(d, "Pour changer de box plus tard : bouton E maintenu au demarrage.",
+    _text_grey(d, "Pour changer de box plus tard : bouton E maintenu au démarrage.",
                x, y + 44, 2)
 
 
