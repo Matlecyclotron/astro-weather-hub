@@ -56,6 +56,8 @@ Non encore testée sur le matériel : les points à vérifier sont listés dans 
 
 Il faut le firmware MicroPython **de Pimoroni pour l'Inky Frame** (il contient `picographics` et `inky_frame`), pas le MicroPython standard du Pico W.
 
+Les Inky Frame 7.3" récents ont un **Pico 2 W** (puce RP2350) et un panneau **Spectra 6 couleurs** (sans orange) : prendre le fichier `pico2_w_inky-…uf2`, et le disque BOOTSEL s'appelle `RP2350` au lieu de `RPI-RP2`. Le code détecte la carte et choisit le bon pilote (`ECRAN` dans `config.py` pour forcer). Sur le Spectra, Jupiter est tramé rouge/jaune.
+
 1. Télécharger le fichier `.uf2` pour l'Inky Frame sur la page des versions du dépôt GitHub [pimoroni/inky-frame](https://github.com/pimoroni/inky-frame/releases). La variante « with-filesystem », si elle existe, contient en plus des bibliothèques et des exemples.
 2. Débrancher l'USB, maintenir le bouton **BOOTSEL** du Pico W (au dos de l'Inky Frame), rebrancher l'USB sur le PC, relâcher.
 3. Un disque `RPI-RP2` apparaît : y copier le `.uf2`. Le Pico redémarre tout seul.
@@ -70,7 +72,7 @@ Reflasher une variante « with-filesystem » efface la mémoire du Pico, donc au
 
 ### 2. Configurer et copier le code
 
-1. Renseigner `NASA_API_KEY` dans `pico/config.py` si tu en as une (sinon `DEMO_KEY`).
+1. Si tu as une clé NASA personnelle, crée `pico/config_local.py` contenant `NASA_API_KEY = "ta_clé"` (fichier ignoré par git, lu par `config.py`). Sans ce fichier, c'est `DEMO_KEY`.
 2. Copier les 9 fichiers et le dossier des polices (accents) :
    ```bash
    mpremote cp pico/*.py :          # à la racine du Pico
@@ -100,6 +102,7 @@ python pc/render_mockup.py                 # données DONKI fictives
 python pc/render_mockup.py --heure 22:30   # heure UTC simulée (navettes)
 python pc/render_mockup.py --live          # vraies données DONKI
 python pc/render_mockup.py --date 2027-06-21 --vive
+python pc/render_mockup.py --spectra       # panneau Spectra 6 couleurs (sans orange)
 ```
 
 ## Simulateur web (local)

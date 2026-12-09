@@ -6,6 +6,7 @@
 # redemarrage. Ensuite, une box injoignable donne un simple bandeau d'erreur.
 
 import gc
+import sys
 import time
 
 import machine
@@ -15,7 +16,17 @@ import layout
 import net
 import portail
 import spaceweather
-from picographics import PicoGraphics, DISPLAY_INKY_FRAME_7 as DISPLAY
+from picographics import PicoGraphics
+
+ECRAN = getattr(config, "ECRAN", "auto")
+if ECRAN == "auto":   # "Raspberry Pi Pico2 W (Inky) with RP2350" -> Spectra
+    ECRAN = "spectra" if "Pico2" in sys.implementation._machine else "classique"
+if ECRAN == "spectra":
+    from picographics import DISPLAY_INKY_FRAME_SPECTRA_7 as DISPLAY
+    layout.ORANGE_NATIF = False     # 6 encres : orange trame rouge/jaune
+else:
+    from picographics import DISPLAY_INKY_FRAME_7 as DISPLAY
+print("Ecran :", ECRAN)
 
 try:
     import inky_frame
@@ -59,11 +70,11 @@ def verifier_wifi():
     if ids is None:
         configurer()
     try:
-        net.connect(ids[0], ids[1])
-    except OSError:
-        configurer("Connexion impossible à %s : vérifiez le mot de passe." % ids[0])
-    finally:
+        net.connect(ids[0], ids[1])  # on reste connecte pour la 1re mise a jour
+    except OSError as e:
+        print(e)
         net.disconnect()
+        configurer("Connexion impossible à %s : vérifiez le mot de passe." % ids[0])
 
 
 def update():
@@ -74,7 +85,8 @@ def update():
         net.sync_time()
         sw = spaceweather.fetch(net.open_url, config.DONKI_BASE, config.NASA_API_KEY,
                                 net.utc_now(), config.DONKI_DAYS,
-                                config.UTC_OFFSET, config.EU_DST)
+                                config.UTC_OFFSET, config.EU_DST,
+                                getattr(config, "FLR_SECOURS", None))
     finally:
         net.disconnect()
     gc.collect()

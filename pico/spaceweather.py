@@ -130,7 +130,7 @@ def flare_level(cls):
     try:
         k = _LETTERS.index(cls[0].upper())
         v = float(cls[1:] or 1)
-        return k + math.log10(max(v, 1.0))
+        return k + math.log(max(v, 1.0)) / math.log(10)   # pas de log10 partout
     except (ValueError, IndexError):
         return 0.0
 
@@ -164,8 +164,10 @@ def parse_flares(pairs, z_first, days, offset_h):
         if peak and cls:            # ordre des champs indifferent
             lvl = flare_level(cls)
             i = _day_index(peak, z_first)
-            if 0 <= i < days:
-                per_day[i] = max(per_day[i], lvl)
+            if not 0 <= i < days:        # hors fenetre (liste NOAA)
+                peak = cls = None
+                continue
+            per_day[i] = max(per_day[i], lvl)
             if cls[:1].upper() in counts:
                 counts[cls[:1].upper()] += 1
             if best is None or lvl > best[0]:
@@ -234,8 +236,18 @@ KEYS = {
     "CME": ("startTime", "speed", "isEarthGB", "estimatedShockArrivalTime"),
 }
 
+# Secours pour les eruptions : liste GOES de la NOAA (7 jours, sans cle),
+# champs renommes vers ceux de DONKI. Une eruption en cours a max_class null.
+NOAA_FLR_KEYS = {"max_time": "peakTime", "max_class": "classType"}
 
-def fetch(opener, base, api_key, utc_now, days, base_offset, eu_dst=True):
+
+def scan_noaa_flares(read):
+    return [(NOAA_FLR_KEYS[k], v) for k, v in scan(read, tuple(NOAA_FLR_KEYS))
+            if v != "null"]
+
+
+def fetch(opener, base, api_key, utc_now, days, base_offset, eu_dst=True,
+          flr_secours=None):
     """utc_now = (annee, mois, jour, heure, minute). opener(url) -> objet .read(n)/.close().
 
     Renvoie le dictionnaire attendu par layout.draw_screen().
@@ -247,17 +259,41 @@ def fetch(opener, base, api_key, utc_now, days, base_offset, eu_dst=True):
     z_loc = z_utc + (h + off) // 24
     urls = build_urls(base, api_key, z_utc, days)
     res = {}
+    missing = []
+    err = None
     for kind, url in urls.items():
-        r = opener(url)
+        # Un service en panne (ex. FLR en 404 en decembre 2026) ne doit pas
+        # priver l'ecran des deux autres : son bloc affichera "indisponible".
         try:
-            res[kind] = scan(r.read, KEYS[kind])
-        finally:
-            r.close()
+            r = opener(url)
+            try:
+                res[kind] = scan(r.read, KEYS[kind])
+            finally:
+                r.close()
+        except OSError as e:
+            print("DONKI", kind, ":", e)
+            missing.append(kind)
+            err = e
         gc.collect()
-    return assemble(res, (y, m, d, h, mi), off, days, civil_from_days(z_loc))
+    if "FLR" in missing and flr_secours:     # eruptions : liste de la NOAA
+        try:
+            r = opener(flr_secours)
+            try:
+                res["FLR"] = scan_noaa_flares(r.read)
+            finally:
+                r.close()
+            missing.remove("FLR")
+            print("Eruptions : source NOAA")
+        except OSError as e:
+            print("NOAA eruptions :", e)
+        gc.collect()
+    if len(missing) == len(urls):
+        raise err                    # rien n'a repondu : reseau ou NASA en panne
+    return assemble(res, (y, m, d, h, mi), off, days, civil_from_days(z_loc), missing)
 
 
-def assemble(res, utc_now, off, days, local_date):
+def assemble(res, utc_now, off, days, local_date, missing=()):
+    """missing = services DONKI qui n'ont pas repondu ("FLR", "GST", "CME")."""
     import astro
     y, m, d, h, mi = utc_now
     z_first = days_from_civil(y, m, d) - days + 1
@@ -278,4 +314,5 @@ def assemble(res, utc_now, off, days, local_date):
         "storms": st,
         "cmes": cm,
         "events": [(_short(t, off), txt) for t, txt in ev[:6]],
+        "missing": list(missing),
     }

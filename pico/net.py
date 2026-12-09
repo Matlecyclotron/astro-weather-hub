@@ -4,17 +4,36 @@ import time
 import network
 
 
-def connect(ssid, password, timeout_s=30):
+def connect(ssid, password, timeout_s=20, essais=3):
+    """Connexion a la box, en plusieurs essais (la puce Wi-Fi du Pico rate
+    parfois le premier, surtout juste apres avoir ete eteinte)."""
     wlan = network.WLAN(network.STA_IF)
     wlan.active(True)
-    if not wlan.isconnected():
+    try:
+        wlan.config(pm=0xa11140)     # pas de mise en veille du Wi-Fi : plus fiable
+    except Exception:
+        pass
+    statut = None
+    for essai in range(essais):
+        if wlan.isconnected():
+            return wlan
+        if essai:
+            print("Wi-Fi : nouvel essai (statut %s)" % statut)
+            try:
+                wlan.disconnect()
+            except Exception:
+                pass
+            time.sleep(3)
         wlan.connect(ssid, password)
         t0 = time.time()
-        while not wlan.isconnected():
-            if time.time() - t0 > timeout_s:
-                raise OSError("Wi-Fi: echec de connexion a %s" % ssid)
+        while not wlan.isconnected() and time.time() - t0 < timeout_s:
+            statut = wlan.status()
+            if statut == -3:         # STAT_WRONG_PASSWORD : inutile d'insister
+                raise OSError("Wi-Fi: mot de passe refuse par %s" % ssid)
             time.sleep(0.5)
-    return wlan
+    if wlan.isconnected():
+        return wlan
+    raise OSError("Wi-Fi: echec de connexion a %s (statut %s)" % (ssid, statut))
 
 
 def disconnect():

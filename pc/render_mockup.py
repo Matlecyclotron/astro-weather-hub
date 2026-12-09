@@ -163,15 +163,24 @@ def main():
     ap.add_argument("--date", default="2026-12-02", help="AAAA-MM-JJ (donnees d'exemple)")
     ap.add_argument("--heure", default="18:00", help="HH:MM en UTC (donnees d'exemple)")
     ap.add_argument("--vive", action="store_true", help="couleurs saturees")
+    ap.add_argument("--spectra", action="store_true",
+                    help="panneau Spectra 6 couleurs (Pico 2 W) : pas d'orange")
+    ap.add_argument("--panne", nargs="*", default=[], choices=("FLR", "GST", "CME"),
+                    help="services DONKI en panne (donnees d'exemple)")
     ap.add_argument("--portail", action="store_true",
                     help="ecran du portail de configuration du Wi-Fi")
     ap.add_argument("--erreur", help="message d'erreur de l'ecran du portail")
     ap.add_argument("-o", "--out", default=os.path.join(HERE, "maquette.png"))
     args = ap.parse_args()
+    palette = PALETTE_VIVE if args.vive else PALETTE
+    if args.spectra:      # comme sur le cadre : l'index 6 sort en jaune
+        palette = dict(palette)
+        palette[6] = palette[7] = palette[5]
+        layout.ORANGE_NATIF = False
 
     if args.portail:
         import portail
-        disp = FakePicoGraphics(PALETTE_VIVE if args.vive else PALETTE)
+        disp = FakePicoGraphics(palette)
         layout.draw_portail(disp, config.PORTAIL_NOM, config.PORTAIL_MOT_DE_PASSE,
                             portail.IP, args.erreur, config.PORTAIL_DELAI_MIN)
         disp.img.save(args.out)
@@ -183,20 +192,21 @@ def main():
         utc = (now.tm_year, now.tm_mon, now.tm_mday, now.tm_hour, now.tm_min)
         sw = spaceweather.fetch(lambda u: urllib.request.urlopen(u, timeout=30),
                                 config.DONKI_BASE, config.NASA_API_KEY, utc,
-                                config.DONKI_DAYS, config.UTC_OFFSET, config.EU_DST)
+                                config.DONKI_DAYS, config.UTC_OFFSET, config.EU_DST,
+                                config.FLR_SECOURS)
     else:
         y, m, d = (int(v) for v in args.date.split("-"))
         hh, mm = (int(v) for v in args.heure.split(":"))
         utc = (y, m, d, hh, mm)
         raw = sample_donki((y, m, d))
         res = {k: spaceweather.scan(io.BytesIO(raw[k].encode()).read, spaceweather.KEYS[k],
-                                    chunk=64) for k in raw}
+                                    chunk=64) for k in raw if k not in args.panne}
         off = spaceweather.utc_offset_hours(y, m, d, hh, config.UTC_OFFSET, config.EU_DST)
         z_loc = spaceweather.days_from_civil(y, m, d) + (hh + off) // 24
         sw = spaceweather.assemble(res, utc, off, config.DONKI_DAYS,
-                                   spaceweather.civil_from_days(z_loc))
+                                   spaceweather.civil_from_days(z_loc), args.panne)
 
-    disp = FakePicoGraphics(PALETTE_VIVE if args.vive else PALETTE)
+    disp = FakePicoGraphics(palette)
     layout.draw_screen(disp, sw)
     disp.img.save(args.out)
     print("Maquette ecrite :", args.out)

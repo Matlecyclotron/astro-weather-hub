@@ -7,11 +7,16 @@
 # firmware, sans accents, si les fichiers pico/polices/ manquent).
 
 import math
+
+_LN10 = math.log(10)   # math.log10 / math.hypot absents de certains MicroPython
 import astro
 import police
 
-# Palette Inky Frame 7.3" (index des encres)
+# Palette Inky Frame 7.3" (index des encres). Le panneau Spectra (Pico 2 W) a
+# les memes index 0-5 mais pas d'orange : main.py met alors ORANGE_NATIF a
+# False et l'orange (Jupiter) devient une trame rouge / jaune.
 BLACK, WHITE, GREEN, BLUE, RED, YELLOW, ORANGE = 0, 1, 2, 3, 4, 5, 6
+ORANGE_NATIF = True
 
 # Theme sombre : fond noir partout. Couleurs reservees au systeme solaire,
 # panneau meteo spatiale en monochrome (blanc + gris trame).
@@ -111,12 +116,21 @@ def _orbit(d, r, step_deg, dot=1, cx=CX, cy=CY, k=1.0):
 def _sphere(d, x, y, r, pen, lx, ly):
     """Disque eclaire par une source situee en (lx, ly) : moitie nuit tramee."""
     x, y = int(x), int(y)
-    d.set_pen(pen)
-    d.circle(x, y, r)
-    dist = math.hypot(lx - x, ly - y) or 1
+    rr = r * r
+    if pen == ORANGE and not ORANGE_NATIF:     # orange trame : rouge + jaune
+        d.set_pen(RED)
+        d.circle(x, y, r)
+        d.set_pen(YELLOW)
+        for i in range(-r, r + 1):
+            for j in range(-r, r + 1):
+                if (i + j) % 2 == 0 and i * i + j * j <= rr:
+                    d.pixel(x + i, y + j)
+    else:
+        d.set_pen(pen)
+        d.circle(x, y, r)
+    dist = math.sqrt((lx - x) ** 2 + (ly - y) ** 2) or 1
     ux, uy = (lx - x) / dist, (ly - y) / dist
     d.set_pen(BLACK)
-    rr = r * r
     for i in range(-r, r + 1):
         for j in range(-r, r + 1):
             if i * i + j * j <= rr:
@@ -151,8 +165,8 @@ def _temp(d, value, x, y, scale, pen=FG):
 
 def orbit_px(a_ua):
     """Echelle logarithmique : Mercure (0,39 UA) -> R_MIN px, Neptune (30 UA) -> R_MAX px."""
-    lo, hi = math.log10(0.3871), math.log10(30.07)
-    return R_MIN + (math.log10(a_ua) - lo) / (hi - lo) * (R_MAX - R_MIN)
+    lo, hi = math.log(0.3871) / _LN10, math.log(30.07) / _LN10
+    return R_MIN + (math.log(a_ua) / _LN10 - lo) / (hi - lo) * (R_MAX - R_MIN)
 
 
 def _saturn_ring(d, x, y, r, front):
@@ -245,7 +259,7 @@ def _draw_earth(d, days, ex, ey, er):
 def _sphere_shadow(d, x, y, r, lx, ly):
     """Ajoute seulement l'ombre (cote nuit) a un disque deja dessine."""
     x, y = int(x), int(y)
-    dist = math.hypot(lx - x, ly - y) or 1
+    dist = math.sqrt((lx - x) ** 2 + (ly - y) ** 2) or 1
     ux, uy = (lx - x) / dist, (ly - y) / dist
     d.set_pen(BLACK)
     for i in range(-r, r + 1):
@@ -322,8 +336,14 @@ def draw_space_weather(d, sw, x0):
     # --- Geomagnetisme : indice Kp max sur la fenetre
     st = sw["storms"]
     kp = st["kp_max"]
+    absent = sw.get("missing", ())
     _text(d, "Kp max %d j" % sw["window_days"], x, 74, 1, FG)
-    if kp >= 5:
+    if "GST" in absent:
+        kp = 0
+        _text(d, "?", x, 86, 5, FG)
+        _text(d, "Indisponible", x + 112, 82, 2, FG)
+        _text_grey(d, "données NASA", x + 112, 104, 2)
+    elif kp >= 5:
         _text(d, "%.0f" % kp if kp == int(kp) else "%.1f" % kp, x, 86, 5, FG)
         g, name = kp_label(kp)
         _text(d, "Tempête " + g, x + 112, 82, 2, FG)
@@ -353,6 +373,25 @@ def draw_space_weather(d, sw, x0):
     # --- Eruptions solaires
     fl = sw["flares"]
     _text(d, "Éruptions", x, 168, 2, FG)
+    if "FLR" in absent:
+        _text_grey(d, "Indisponible (NASA)", x, 230, 2)
+    else:
+        _draw_flares(d, sw, fl, x, xr)
+
+    # --- Ejections de masse coronale
+    cm = sw["cmes"]
+    d.set_pen(FG)
+    d.line(x, 324, xr, 324)
+    _text(d, "CME", x, 332, 2, FG)
+    if "CME" in absent:
+        _text_grey(d, "Indisponible (NASA)", x, 354, 2)
+    else:
+        _draw_cmes(d, cm, x, xr)
+
+    draw_shuttles(d, sw, x, xr, 382)
+
+
+def _draw_flares(d, sw, fl, x, xr):
     c = fl["counts"]
     _text_grey(d, "%d" % fl["total"], x + 118, 168, 2)
     det = "X %d   M %d   C %d" % (c["X"], c["M"], c["C"])
@@ -363,11 +402,8 @@ def draw_space_weather(d, sw, x0):
     else:
         _text(d, "Aucune éruption notable", x, 300, 2, FG)
 
-    # --- Ejections de masse coronale
-    cm = sw["cmes"]
-    d.set_pen(FG)
-    d.line(x, 324, xr, 324)
-    _text(d, "CME", x, 332, 2, FG)
+
+def _draw_cmes(d, cm, x, xr):
     _text_grey(d, "%d" % cm["count"], x + 50, 332, 2)
     if cm["count"]:
         sp = "max %d km/s" % round(cm["speed_max"])
@@ -379,8 +415,6 @@ def draw_space_weather(d, sw, x0):
     else:
         msg = "Pas d'impact prévu"
     _text(d, msg, x, 354, 2, FG)
-
-    draw_shuttles(d, sw, x, xr, 382)
 
 
 def draw_shuttles(d, sw, x, xr, y0):
