@@ -167,11 +167,16 @@ def main():
                     help="panneau Spectra 6 couleurs (Pico 2 W) : pas d'orange")
     ap.add_argument("--panne", nargs="*", default=[], choices=("FLR", "GST", "CME"),
                     help="services DONKI en panne (donnees d'exemple)")
+    ap.add_argument("--prive", action="store_true",
+                    help="compagnies privees de config_local.py (pas pour le depot)")
     ap.add_argument("--portail", action="store_true",
                     help="ecran du portail de configuration du Wi-Fi")
     ap.add_argument("--erreur", help="message d'erreur de l'ecran du portail")
     ap.add_argument("-o", "--out", default=os.path.join(HERE, "maquette.png"))
     args = ap.parse_args()
+    import shuttles
+    if not args.prive:    # les PNG du depot ne montrent que la liste publique
+        shuttles.COMPANIES = shuttles.COMPANIES_DEPOT
     palette = PALETTE_VIVE if args.vive else PALETTE
     if args.spectra:      # comme sur le cadre : l'index 6 sort en jaune
         palette = dict(palette)

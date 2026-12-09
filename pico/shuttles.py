@@ -13,6 +13,15 @@ COMPANIES = (
     ("Violette Spatiale", "VLS"),
     ("Occitanie Lunaire", "OCL"),
 )
+COMPANIES_DEPOT = COMPANIES
+
+# Liste privee eventuelle : COMPAGNIES dans config_local.py (ignore par git),
+# meme format. Les maquettes du depot gardent la liste ci-dessus.
+try:
+    import config_local
+    COMPANIES = tuple(config_local.COMPAGNIES)
+except (ImportError, AttributeError):
+    pass
 
 FIRST, LAST = 6 * 60, 23 * 60 + 30     # premiers et derniers departs (minutes)
 PER_DAY = 9                             # departs par jour

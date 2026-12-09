@@ -75,7 +75,7 @@ Demandée par Mathieu (décembre 2026), d'abord faite dans taxo-explore ; les de
 - **La saison** (hémisphère nord) s'affiche sous le titre « Système solaire ».
 - **Météo spatiale** sur 7 jours glissants : Kp max et niveau NOAA G1–G5 avec jauge (GST), éruptions C/M/X avec graphique log par jour et la plus forte (FLR), CME avec leur nombre, leur vitesse max et l'impact Terre prévu. Sans tempête (DONKI ne recense qu'à partir de Kp 5), l'écran affiche « Calme ».
 - **L'encadré Lune et la météo terrestre (Open-Meteo) ont été supprimés** à la demande de Mathieu.
-- **Navettes Toulouse → Lune FICTIVES** : les compagnies sont inventées (Selene Express, Capitole Cosmos, Garonne Orbital, Violette Spatiale, Occitanie Lunaire). Ne jamais utiliser de vraies marques. Chaque jour compte 9 départs entre 6h et 23h30, espacés d'au moins 30 min. Le programme est déterministe par jour et calé sur l'heure locale réelle. Le panneau affiche les 3 prochains départs, avec « dem. » pour ceux du lendemain.
+- **Navettes Toulouse → Lune FICTIVES** : les compagnies sont inventées (Selene Express, Capitole Cosmos, Garonne Orbital, Violette Spatiale, Occitanie Lunaire). Ne jamais utiliser de vraies marques. Exception voulue par Mathieu pour son cadre à lui seulement : une liste privée `COMPAGNIES` dans `pico/config_local.py` (ignoré par git) remplace celle de `shuttles.py` ; elle ne doit jamais entrer dans le dépôt, et les maquettes commitées se font sans `--prive`. Chaque jour compte 9 départs entre 6h et 23h30, espacés d'au moins 30 min. Le programme est déterministe par jour et calé sur l'heure locale réelle. Le panneau affiche les 3 prochains départs, avec « dem. » pour ceux du lendemain.
 
 ## Contraintes
 
