@@ -323,6 +323,16 @@ def draw_flare_chart(d, fl, first_day, x, y, w, h):
         _text_center(d, INITIALES[wd], bx + bw // 2, base + 4, 1, FG)
 
 
+def _filet_titre(d, titre, x, xr, y):
+    """Trait de separation portant le titre de la rubrique (petites capitales)."""
+    tw = _width(d, titre, 1)
+    d.set_pen(FG)
+    d.line(x, y, x + 6, y)
+    _text(d, titre, x + 12, y - 4, 1, FG)
+    d.set_pen(FG)
+    d.line(x + 18 + tw, y, xr, y)
+
+
 def draw_space_weather(d, sw, x0):
     x = x0 + 20
     xr = W - 16
@@ -330,49 +340,46 @@ def draw_space_weather(d, sw, x0):
     _text_grey(d, JOURS[weekday(y, m, dd)], x, 12, 2)
     _text_grey(d, "Météo spatiale", xr - _width(d, "Météo spatiale", 2), 12, 2)
     _text(d, "%d %s %d" % (dd, MOIS[m - 1], y), x, 34, 3, FG)
-    d.set_pen(FG)
-    d.line(x, 66, xr, 66)
 
     # --- Geomagnetisme : indice Kp max sur la fenetre
+    _filet_titre(d, "TEMPÊTES GÉOMAGNÉTIQUES", x, xr, 68)
     st = sw["storms"]
     kp = st["kp_max"]
     absent = sw.get("missing", ())
-    _text(d, "Kp max %d j" % sw["window_days"], x, 74, 1, FG)
+    _text(d, "Indice Kp max, %d jours" % sw["window_days"], x, 78, 1, FG)
     if "GST" in absent:
         kp = 0
-        _text(d, "?", x, 86, 5, FG)
-        _text(d, "Indisponible", x + 112, 82, 2, FG)
-        _text_grey(d, "données NASA", x + 112, 104, 2)
+        _text(d, "?", x, 90, 5, FG)
+        _text(d, "Indisponible", x + 112, 84, 2, FG)
+        _text_grey(d, "données NASA", x + 112, 106, 2)
     elif kp >= 5:
-        _text(d, "%.0f" % kp if kp == int(kp) else "%.1f" % kp, x, 86, 5, FG)
+        _text(d, "%.0f" % kp if kp == int(kp) else "%.1f" % kp, x, 90, 5, FG)
         g, name = kp_label(kp)
-        _text(d, "Tempête " + g, x + 112, 82, 2, FG)
-        _text_grey(d, name, x + 112, 104, 2)
+        _text(d, "Tempête " + g, x + 112, 84, 2, FG)
+        _text_grey(d, name, x + 112, 106, 2)
         if st["kp_time"]:
-            _text(d, st["kp_time"], x + 112, 126, 1, FG)
+            _text(d, st["kp_time"], x + 112, 128, 1, FG)
     else:
-        _text(d, "< 5", x, 86, 5, FG)
-        _text(d, "Calme", x + 112, 82, 2, FG)
-        _text_grey(d, "pas de tempête", x + 112, 104, 2)
+        _text(d, "< 5", x, 90, 5, FG)
+        _text(d, "Calme", x + 112, 84, 2, FG)
+        _text_grey(d, "pas de tempête", x + 112, 106, 2)
     # jauge 0-9
     seg_w = (xr - x - 8 * 3) // 9
     for i in range(9):
         sx = x + i * (seg_w + 3)
         if i < int(round(kp)):
             d.set_pen(FG)
-            d.rectangle(sx, 142, seg_w, 9)
+            d.rectangle(sx, 144, seg_w, 9)
         else:
             d.set_pen(FG)
-            d.rectangle(sx, 142, seg_w, 1)
-            d.rectangle(sx, 150, seg_w, 1)
-            d.rectangle(sx, 142, 1, 9)
-            d.rectangle(sx + seg_w - 1, 142, 1, 9)
-    d.set_pen(FG)
-    d.line(x, 160, xr, 160)
+            d.rectangle(sx, 144, seg_w, 1)
+            d.rectangle(sx, 152, seg_w, 1)
+            d.rectangle(sx, 144, 1, 9)
+            d.rectangle(sx + seg_w - 1, 144, 1, 9)
 
     # --- Eruptions solaires
     fl = sw["flares"]
-    _text(d, "Éruptions", x, 168, 2, FG)
+    _filet_titre(d, "ÉRUPTIONS SOLAIRES", x, xr, 164)
     if "FLR" in absent:
         _text_grey(d, "Indisponible (NASA)", x, 230, 2)
     else:
@@ -380,11 +387,9 @@ def draw_space_weather(d, sw, x0):
 
     # --- Ejections de masse coronale
     cm = sw["cmes"]
-    d.set_pen(FG)
-    d.line(x, 324, xr, 324)
-    _text(d, "CME", x, 332, 2, FG)
+    _filet_titre(d, "ÉJECTIONS DE MASSE CORONALE", x, xr, 326)
     if "CME" in absent:
-        _text_grey(d, "Indisponible (NASA)", x, 354, 2)
+        _text_grey(d, "Indisponible (NASA)", x, 346, 2)
     else:
         _draw_cmes(d, cm, x, xr)
 
@@ -393,10 +398,11 @@ def draw_space_weather(d, sw, x0):
 
 def _draw_flares(d, sw, fl, x, xr):
     c = fl["counts"]
-    _text_grey(d, "%d" % fl["total"], x + 118, 168, 2)
+    n = fl["total"]
+    _text(d, "%d éruption%s" % (n, "s" if n > 1 else ""), x, 174, 2, FG)
     det = "X %d   M %d   C %d" % (c["X"], c["M"], c["C"])
-    _text(d, det, xr - _width(d, det, 1), 173, 1, FG)
-    draw_flare_chart(d, fl, sw["first_day"], x, 194, xr - x, 88)
+    _text(d, det, xr - _width(d, det, 1), 179, 1, FG)
+    draw_flare_chart(d, fl, sw["first_day"], x, 200, xr - x, 80)
     if fl["max_class"]:
         _text(d, "Max %s  le %s" % (fl["max_class"], fl["max_time"]), x, 300, 2, FG)
     else:
@@ -404,17 +410,17 @@ def _draw_flares(d, sw, fl, x, xr):
 
 
 def _draw_cmes(d, cm, x, xr):
-    _text_grey(d, "%d" % cm["count"], x + 50, 332, 2)
+    _text(d, "%d CME" % cm["count"], x, 336, 2, FG)
     if cm["count"]:
         sp = "max %d km/s" % round(cm["speed_max"])
-        _text_grey(d, sp, xr - _width(d, sp, 2), 332, 2)
+        _text_grey(d, sp, xr - _width(d, sp, 2), 336, 2)
     if cm["earth_arrival"]:
         msg = "Impact Terre %s" % cm["earth_arrival"]
     elif cm["earth_glancing"]:
         msg = "Frôle la Terre"
     else:
         msg = "Pas d'impact prévu"
-    _text(d, msg, x, 354, 2, FG)
+    _text(d, msg, x, 357, 2, FG)
 
 
 def draw_shuttles(d, sw, x, xr, y0):
